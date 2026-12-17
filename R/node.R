@@ -152,7 +152,11 @@ zarr_node <- R6::R6Class('zarr_node',
     #'   `node_names` that does not exist is created as a new group.
     #' @return The `zarr_node` that is found when the `node_names` vector is
     #'   fully walked.
-    #' @details An error is raised when `node_names` walks above the root
+    #' @details A child node that the group does not know yet, e.g. because
+    #'   the store cannot list its contents, is opened when the store has
+    #'   metadata for it.
+    #'
+    #'   An error is raised when `node_names` walks above the root
     #'   node, when a child node does not exist and `create = FALSE`, or when
     #'   a node other than the last one in `node_names` is an array.
     walk_path = function(node_names, create = FALSE) {
@@ -167,10 +171,15 @@ zarr_node <- R6::R6Class('zarr_node',
         # Node must be a zarr_group
         if (!inherits(self, 'zarr_group'))
           stop('Target Zarr node specifies a child node of an array', call. = FALSE)
-        child <- if (node_names[1L] %in% names(private$.children))
-                   self$children[[node_names[1L]]]
+        # A child that is not known yet, e.g. in a store that cannot list its
+        # contents, is opened from its metadata in the store
+        nm <- node_names[1L]
+        child <- if (nm %in% names(private$.children))
+                   self$children[[nm]]
+                 else if (!is.null(meta <- private$.store$get_metadata(paste0(self$prefix, nm, '/'))))
+                   .buildNode(nm, meta, self)
                  else if (create)
-                   self$add_group(node_names[1L])
+                   self$add_group(nm)
                  else
                    stop('Target Zarr node specifies non-existent child node', call. = FALSE)
         child$walk_path(node_names[-1L], create)

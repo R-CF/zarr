@@ -191,7 +191,7 @@ zarr_memorystore <- R6::R6Class('zarr_memorystore',
     #' @return A list with the metadata, or `NULL` if the prefix is not pointing
     #'   to a Zarr array.
     get_metadata = function(prefix) {
-      key <- if (prefix == '/') 'root' else .prefix2key(prefix)
+      key <- if (prefix %in% c('', '/')) 'root' else .prefix2key(prefix)
       private$.keys[[key]]
     },
 
@@ -206,7 +206,7 @@ zarr_memorystore <- R6::R6Class('zarr_memorystore',
       if (inherits(metadata, 'array_builder'))
         metadata <- metadata$metadata()
       metadata <- private$check_cke(metadata)
-      key <- if (prefix == '/') 'root' else .prefix2key(prefix)
+      key <- if (prefix %in% c('', '/')) 'root' else .prefix2key(prefix)
       private$.keys[[key]] <- metadata
       invisible(self)
     },

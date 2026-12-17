@@ -223,3 +223,135 @@ test_that("round-trip: set then delete restores original state", {
   node$save()
   expect_false(p$.meta_dirty)
 })
+
+# ==== JSON arrays held in vectors =============================================
+
+test_that("delete_attribute: element of an array held in a vector", {
+  node <- create_zarr()$root
+  node$set_attribute("vec", c("a", "b", "c"))
+  node$delete_attribute("vec/2")
+  expect_equal(node$attribute("vec"), c("a", "c"))
+  node$delete_attribute("vec/5")
+  expect_equal(node$attribute("vec"), c("a", "c"))
+})
+
+test_that("delete_attribute: a single remaining element stays an array", {
+  node <- create_zarr()$root
+  node$set_attribute("vec", c(1L, 2L))
+  node$delete_attribute("vec/1")
+  expect_equal(node$attribute("vec"), I(2L))
+  expect_equal(as.character(jsonlite::toJSON(node$attributes, auto_unbox = TRUE)), '{"vec":[2]}')
+})
+
+test_that("delete_attribute: element of an array held in a vector inside an array", {
+  node <- create_zarr()$root
+  node$set_attribute("outer", list(c("a", "b"), "c"))
+  node$delete_attribute("outer/1/2")
+  expect_equal(node$attribute("outer"), list(I("a"), "c"))
+})
+
+test_that("delete_attribute: no deletion into a single value", {
+  node <- create_zarr()$root
+  node$set_attribute("s", "abc")
+  node$delete_attribute("s/1")
+  node$delete_attribute("s/x/y")
+  expect_equal(node$attribute("s"), "abc")
+  node$set_attribute("arr", list("a", "b"))
+  node$delete_attribute("arr/1/x")
+  expect_equal(node$attribute("arr"), list("a", "b"))
+})
+
+test_that("append_array_attribute: array held in a vector", {
+  node <- create_zarr()$root
+  node$set_attribute("vec", c("a", "b"))
+  node$append_array_attribute("vec", "c")
+  expect_equal(node$attribute("vec"), list("a", "b", "c"))
+  node$set_attribute("one", I("x"))
+  node$append_array_attribute("one", "y", after = 0L)
+  expect_equal(node$attribute("one"), list("y", "x"))
+  node$set_attribute("s", "abc")
+  expect_error(node$append_array_attribute("s", "x"), "not an array")
+})
+
+test_that("set_attribute: element of a single-element array marked with I()", {
+  node <- create_zarr()$root
+  node$set_attribute("one", I("x"))
+  node$set_attribute("one/2", "y")
+  expect_equal(node$attribute("one"), list("x", "y"))
+})
+
+# ==== Metadata documents ======================================================
+
+test_that("local store writes NULL as JSON null", {
+  fn <- tempfile(fileext = ".zarr")
+  on.exit(unlink(fn, recursive = TRUE))
+  z <- create_zarr(fn)
+  z$root$set_attribute("arr", list("a", NULL, list(b = 1L)))
+  z$root$save()
+  json <- jsonlite::fromJSON(file.path(fn, "zarr.json"), simplifyVector = FALSE)
+  expect_equal(json$attributes$arr, list("a", NULL, list(b = 1L)))
+  expect_equal(open_zarr(fn)$root$attribute("arr"), list("a", NULL, list(b = 1L)))
+})
+
+test_that("metadata is read as UTF-8, whatever the locale", {
+  # {"t":"té"} as UTF-8 bytes, read from a store without an encoding mark
+  txt <- rawToChar(as.raw(c(0x7b, 0x22, 0x74, 0x22, 0x3a, 0x22, 0x74, 0xc3, 0xa9, 0x22, 0x7d)))
+  meta <- .parse_metadata(txt)
+  expect_equal(Encoding(meta$t), "UTF-8")
+  expect_equal(meta$t, "té")
+})
+
+test_that("non-ASCII attributes survive writing to and reading from a store", {
+  fn <- tempfile(fileext = ".zarr")
+  on.exit(unlink(fn, recursive = TRUE))
+  z <- create_zarr(fn)
+  z$root$set_attribute("title", "Température de surface, 海表温度")
+  z$root$save()
+  expect_equal(open_zarr(fn)$root$attribute("title"), "Température de surface, 海表温度")
+})
+
+# ==== JSON arrays with a single element =======================================
+
+test_that("a JSON array with a single element is read marked with I()", {
+  meta <- .parse_metadata('{"a": ["x"], "b": "x", "c": [1, 2], "d": [{"e": [5]}], "f": [null], "g": [[1]]}')
+  expect_identical(meta$a, I("x"))
+  expect_identical(meta$b, "x")
+  expect_identical(meta$c, 1:2)
+  expect_identical(meta$d[[1L]]$e, I(5L))
+  expect_identical(meta$f, I(NA))
+  expect_identical(meta$g, matrix(1L, 1L, 1L))
+})
+
+test_that("a JSON array with a single element is written as an array again", {
+  json <- '{"a":["x"],"b":"x","d":[{"e":[5]}],"f":[null],"g":[[1]]}'
+  meta <- .parse_metadata(json)
+  expect_equal(as.character(jsonlite::toJSON(meta, auto_unbox = TRUE, null = "null")), json)
+})
+
+test_that("single-element arrays survive saving a node again", {
+  fn <- tempfile(fileext = ".zarr")
+  on.exit(unlink(fn, recursive = TRUE))
+  z <- as_zarr(1:10, "v", fn)
+  z$root$set_attribute("one", list("x"))
+  z$root$save()
+
+  z2 <- open_zarr(fn)
+  z2$root$set_attribute("other", 1L)
+  z2$root$save()
+  z2[["/v"]]$set_attribute("other", 1L)
+  z2[["/v"]]$save()
+
+  root <- jsonlite::fromJSON(file.path(fn, "zarr.json"), simplifyVector = FALSE)
+  expect_equal(root$attributes$one, list("x"))
+  v <- jsonlite::fromJSON(file.path(fn, "v", "zarr.json"), simplifyVector = FALSE)
+  expect_equal(v$shape, list(10L))
+  expect_equal(as.vector(open_zarr(fn)[["/v"]][]), 1:10)
+})
+
+test_that("metadata with NaN and Infinity is corrected and marked", {
+  meta <- .parse_metadata('{"fill_value": NaN, "low": -Inf, "high": Inf, "x": [1]}')
+  expect_identical(meta$fill_value, "NaN")
+  expect_identical(meta$low, "-Infinity")
+  expect_identical(meta$high, "Infinity")
+  expect_identical(meta$x, I(1L))
+})

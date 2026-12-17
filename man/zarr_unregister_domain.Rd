@@ -13,5 +13,6 @@ zarr_unregister_domain(domain)
 Nothing.
 }
 \description{
-Unregister a Zarr domain from this session
+The domain is removed from the session, together with any
+conventions registered with the domain name as owner.
 }

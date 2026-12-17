@@ -136,7 +136,7 @@ array_builder <- R6::R6Class('array_builder',
     #' @param ... Ignored.
     print = function(...) {
       meta <- private$build_metadata()
-      json_meta <- jsonlite::toJSON(meta, auto_unbox = TRUE, pretty = TRUE, digits = NA)
+      json_meta <- jsonlite::toJSON(meta, auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
 
       if (is.list(Zarr.options$zarr_theme)) {
         this_div <- cli::cli_div(theme = Zarr.options$zarr_theme)
@@ -158,7 +158,7 @@ array_builder <- R6::R6Class('array_builder',
       if (format == 'list')
         private$build_metadata()
       else if (format == 'json')
-        jsonlite::toJSON(private$build_metadata(), auto_unbox = TRUE, pretty = TRUE, digits = NA)
+        jsonlite::toJSON(private$build_metadata(), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
       else
         stop('Bad format for Zarr metadata', call. = FALSE) # nocov
     },

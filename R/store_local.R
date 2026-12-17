@@ -153,11 +153,11 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
         if (self$version == 3L)
           jsonlite::write_json(list(zarr_format = 3, node_type = 'group'),
                                path = file.path(private$.root, paste0(prefix, 'zarr.json')),
-                               auto_unbox = TRUE, pretty = T, digits = NA)
+                               auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         else
           jsonlite::write_json(list(zarr_format = 2),
                                path = file.path(private$.root, paste0(prefix, '.zgroup')),
-                               auto_unbox = TRUE, pretty = T, digits = NA)
+                               auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         TRUE
       }
     },
@@ -372,7 +372,7 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
         if (!is.null(metadata$dimension_names))
           metadata$dimension_names <- I(metadata$dimension_names)
       }
-      jsonlite::write_json(metadata, fn, pretty = TRUE, auto_unbox = TRUE, digits = NA)
+      jsonlite::write_json(metadata, fn, pretty = TRUE, auto_unbox = TRUE, digits = NA, null = 'null')
       invisible(self)
     },
 
@@ -404,7 +404,7 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
         if (file.exists(fn))
           stop('Cannot create a root group in an existing Zarr store', call. = FALSE) # nocov
         meta <- list(zarr_format = 3, node_type = 'group')
-        jsonlite::write_json(meta, path = fn, auto_unbox = TRUE, pretty = T, digits = NA)
+        jsonlite::write_json(meta, path = fn, auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         return(meta)
       }
 
@@ -415,7 +415,7 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
       fp <- file.path(private$.root, parent, name)
       if (dir.create(fp, showWarnings = FALSE, recursive = FALSE, mode = '0771')) {
         meta <- list(zarr_format = 3, node_type = 'group')
-        jsonlite::write_json(meta, path = file.path(fp, 'zarr.json'), auto_unbox = TRUE, pretty = T, digits = NA)
+        jsonlite::write_json(meta, path = file.path(fp, 'zarr.json'), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         meta
       } else
         stop('Could not create a group at path: ', fp, call. = FALSE) # nocov
@@ -452,7 +452,7 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
         fn <- file.path(private$.root, 'zarr.json')
         if (file.exists(fn))
           stop('Cannot create a root array in an existing Zarr store', call. = FALSE) # nocov
-        jsonlite::write_json(metadata, path = fn, auto_unbox = TRUE, pretty = T, digits = NA)
+        jsonlite::write_json(metadata, path = fn, auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         return(metadata)
       }
 
@@ -462,7 +462,7 @@ zarr_localstore <- R6::R6Class('zarr_localstore',
       # Create the array
       fp <- file.path(paste0(private$.root, parent), name)
       if (dir.create(fp, showWarnings = FALSE, recursive = FALSE, mode = '0771')) {
-        jsonlite::write_json(metadata, path = file.path(fp, 'zarr.json'), auto_unbox = TRUE, pretty = T, digits = NA)
+        jsonlite::write_json(metadata, path = file.path(fp, 'zarr.json'), auto_unbox = TRUE, pretty = TRUE, digits = NA, null = 'null')
         metadata
       } else
         stop('Could not create an array at path: ', fp, call. = FALSE) # nocov

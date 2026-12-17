@@ -2,6 +2,7 @@
 # Create environments for domains and package options
 Zarr.domains <- new.env(parent = emptyenv())
 Zarr.options <- new.env(parent = emptyenv())
+Zarr.conventions <- new.env(parent = emptyenv())
 
 .onLoad <- function(libname, pkgname) {
   # User-modifiable options
@@ -17,13 +18,8 @@ Zarr.options <- new.env(parent = emptyenv())
   }
 
   # Register the generic conventions for Zarr
-  assign("conventions", data.frame(
-    name   = c('ref', 'uom'),
-    schema = c('https://raw.githubusercontent.com/R-CF/zarr_convention_ref/refs/tags/v2.0.0/schema.json',
-               'https://raw.githubusercontent.com/clbarnes/zarr-convention-uom/refs/tags/v1/schema.json'),
-    uuid   = c('d89b30cf-ed8c-43d5-9a16-b492f0cd8786',
-               '3bbe438d-df37-49fe-8e2b-739296d46dfb')
-  ), envir = Zarr.options)
+  Zarr.conventions$registry <- list()
+  zarr_register_conventions('zarr', list(zarr_convention_ref$new(), zarr_convention_uom$new()))
 }
 #nocov end
 

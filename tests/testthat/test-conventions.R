@@ -66,6 +66,98 @@ test_that("zarr_conventions() lists the supported conventions", {
   expect_equal(cv$uuid[cv$name == "uom"], zarr_convention_uom$new()$uuid)
 })
 
+# ==== Convention registry =====================================================
+
+# Two conventions that are not registered by any package
+cv_a <- zarr_convention$new("conv_a", "https://example.org/a/schema.json", "aaaa-0001")
+cv_b <- zarr_convention$new("conv_b", "https://example.org/b/schema.json", "bbbb-0002")
+
+test_that("zarr registers its own conventions under owner 'zarr'", {
+  cv <- zarr_conventions(details = TRUE)
+  expect_equal(cv$owner[cv$name %in% c("ref", "uom")], c("zarr", "zarr"))
+})
+
+test_that("default zarr_conventions() columns are unchanged", {
+  # geozarr 0.4.0 (CRAN) rbind()s this data.frame with its own conventions
+  # table in .onLoad(): any other column breaks loading of that package.
+  expect_named(zarr_conventions(), c("name", "schema", "uuid"))
+  gz <- data.frame(name = "cs", schema = "s", uuid = "u", spec = "p")
+  zc <- zarr_conventions()
+  zc$spec <- NA_character_
+  expect_no_error(rbind(gz, zc))
+})
+
+test_that("zarr_conventions(details = TRUE) adds spec, description and owner", {
+  cv <- zarr_conventions(details = TRUE)
+  expect_named(cv, c("name", "schema", "uuid", "spec", "description", "owner"))
+  ref <- zarr_convention_ref$new()
+  expect_equal(cv$spec[cv$name == "ref"], ref$spec)
+  expect_equal(cv$description[cv$name == "ref"], ref$description)
+})
+
+test_that("zarr_register_conventions() adds conventions with their owner", {
+  on.exit(zarr_unregister_conventions("pkg"))
+  n <- nrow(zarr_conventions())
+  expect_null(zarr_register_conventions("pkg", list(cv_a, cv_b)))
+  cv <- zarr_conventions(details = TRUE)
+  expect_equal(nrow(cv), n + 2L)
+  expect_equal(cv$owner[cv$uuid %in% c("aaaa-0001", "bbbb-0002")], c("pkg", "pkg"))
+})
+
+test_that("zarr_unregister_conventions() removes only that owner's conventions", {
+  on.exit({ zarr_unregister_conventions("pkg1"); zarr_unregister_conventions("pkg2") })
+  zarr_register_conventions("pkg1", list(cv_a))
+  zarr_register_conventions("pkg2", list(cv_b))
+  zarr_unregister_conventions("pkg1")
+  cv <- zarr_conventions(details = TRUE)
+  expect_false("conv_a" %in% cv$name)
+  expect_equal(cv$owner[cv$name == "conv_b"], "pkg2")
+  expect_true(all(c("ref", "uom") %in% cv$name))
+})
+
+test_that("zarr_unregister_conventions() ignores unknown and invalid owners", {
+  n <- nrow(zarr_conventions())
+  expect_null(zarr_unregister_conventions("nobody"))
+  expect_null(zarr_unregister_conventions(1))
+  expect_equal(nrow(zarr_conventions()), n)
+})
+
+test_that("a convention registered by another owner warns and keeps the first owner", {
+  on.exit(zarr_unregister_conventions("pkg"))
+  expect_warning(zarr_register_conventions("pkg", list(zarr_convention_ref$new(), cv_a)),
+                 "Convention 'ref' is already registered by 'zarr'")
+  cv <- zarr_conventions(details = TRUE)
+  expect_equal(sum(cv$name == "ref"), 1L)
+  expect_equal(cv$owner[cv$name == "ref"], "zarr")
+  expect_equal(cv$owner[cv$name == "conv_a"], "pkg")
+})
+
+test_that("re-registering by the same owner is silently skipped", {
+  on.exit(zarr_unregister_conventions("pkg"))
+  zarr_register_conventions("pkg", list(cv_a))
+  n <- nrow(zarr_conventions())
+  expect_no_warning(zarr_register_conventions("pkg", list(cv_a)))
+  expect_equal(nrow(zarr_conventions()), n)
+})
+
+test_that("a convention without uuid is identified by its schema", {
+  on.exit({ zarr_unregister_conventions("pkg1"); zarr_unregister_conventions("pkg2") })
+  nouuid <- zarr_convention$new("conv_c", "https://example.org/c/schema.json", "")
+  zarr_register_conventions("pkg1", list(nouuid))
+  expect_warning(zarr_register_conventions("pkg2",
+                   list(zarr_convention$new("conv_c2", "https://example.org/c/schema.json", ""))),
+                 "already registered by 'pkg1'")
+})
+
+test_that("zarr_register_conventions() validates its arguments", {
+  expect_error(zarr_register_conventions("", list(cv_a)), "`owner` must be a character string")
+  expect_error(zarr_register_conventions(c("a", "b"), list(cv_a)), "`owner` must be a character string")
+  expect_error(zarr_register_conventions(1, list(cv_a)), "`owner` must be a character string")
+  expect_error(zarr_register_conventions("pkg", cv_a), "list of `zarr_convention` instances")
+  expect_error(zarr_register_conventions("pkg", list(cv_a, "x")), "list of `zarr_convention` instances")
+  expect_false("conv_a" %in% zarr_conventions()$name)
+})
+
 # ==== zarr_convention_uom =====================================================
 
 test_that("uom defaults to unity in UCUM 2.2", {
@@ -262,6 +354,27 @@ test_that("unregistered domain no longer builds nodes", {
   zarr_unregister_domain("special")
   expect_false("special" %in% names(zarr_domains()))
   expect_false(inherits(open_zarr(fn)[["/special"]], "special_group"))
+})
+
+test_that("zarr_register_domain() registers conventions under the domain name", {
+  on.exit(zarr_unregister_domain("special"))
+  zarr_register_domain(special_domain$new(), conventions = list(cv_a))
+  cv <- zarr_conventions(details = TRUE)
+  expect_equal(cv$owner[cv$name == "conv_a"], "special")
+})
+
+test_that("zarr_unregister_domain() removes the domain's conventions", {
+  zarr_register_domain(special_domain$new(), conventions = list(cv_a))
+  zarr_unregister_domain("special")
+  expect_false("conv_a" %in% zarr_conventions()$name)
+  expect_true(all(c("ref", "uom") %in% zarr_conventions()$name))
+})
+
+test_that("zarr_register_domain() without conventions registers none", {
+  on.exit(zarr_unregister_domain("special"))
+  n <- nrow(zarr_conventions())
+  zarr_register_domain(special_domain$new())
+  expect_equal(nrow(zarr_conventions()), n)
 })
 
 test_that("zarr_register_domain() ignores objects that are not domains", {

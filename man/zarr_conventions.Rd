@@ -2,13 +2,25 @@
 % Please edit documentation in R/utils.R
 \name{zarr_conventions}
 \alias{zarr_conventions}
-\title{List the Zarr conventions supported by this release}
+\title{List the Zarr conventions registered in this session}
 \usage{
-zarr_conventions()
+zarr_conventions(details = FALSE)
+}
+\arguments{
+\item{details}{Logical flag to include the "spec", "description" and
+"owner" columns. Default is \code{FALSE}.}
 }
 \value{
-A \code{data.frame} with descriptions of supported conventions.
+A \code{data.frame} with columns "name", "schema" and "uuid", and the
+"spec", "description" and "owner" columns if \code{details = TRUE}, with one
+row for each registered convention.
 }
 \description{
-List the Zarr conventions supported by this release
+This function lists the conventions registered in the
+session, by this package and by any other packages that have registered
+conventions with \code{\link[=zarr_register_conventions]{zarr_register_conventions()}} or
+\code{\link[=zarr_register_domain]{zarr_register_domain()}}.
+}
+\examples{
+zarr_conventions()
 }

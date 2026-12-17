@@ -207,7 +207,11 @@ With an absolute path the first element ("") must be removed.}
     \if{html}{\out{</div>}}
   }
   \subsection{Details}{
-    An error is raised when \code{node_names} walks above the root
+    A child node that the group does not know yet, e.g. because
+the store cannot list its contents, is opened when the store has
+metadata for it.
+
+An error is raised when \code{node_names} walks above the root
 node, when a child node does not exist and \code{create = FALSE}, or when
 a node other than the last one in \code{node_names} is an array.
   }

@@ -250,9 +250,12 @@ zarr_httpstore <- R6::R6Class('zarr_httpstore',
     #' @return A list with the metadata, or `NULL` if the prefix is not pointing
     #'   to a Zarr group or array.
     get_metadata = function(prefix) {
-      if (private$.version == 3L)
-        # v.3 so a group or a single array
-        return(private$.metadata)
+      if (private$.version == 3L) {
+        # v.3: the root node is known, other nodes are read by their prefix
+        if (prefix %in% c('', '/')) return(private$.metadata)
+        raw <- private$request(paste0(prefix, 'zarr.json'))
+        return(if (!is.null(raw)) .parse_metadata(rawToChar(raw)))
+      }
 
       # v.2
       if (is.null(private$.metadata$zarr_consolidated_format)) {

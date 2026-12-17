@@ -109,25 +109,47 @@ is_valid_node_name <- function(name) {
   paste0('/', sub('/$', '', prefix))
 }
 
-# Parse the metadata to a list. Argument txt is a JSON object.
+# Parse the metadata to a list. Argument txt is a JSON object, which is UTF-8
+# encoded. JSON arrays are read as vectors where possible; a JSON array with a
+# single element is marked with I() so that it is not confused with a single
+# value, and is written as an array again.
 # This function has some error correction code to correct for known problems but
 # most malformed JSON objects will fail hard.
 .parse_metadata <- function(txt) {
-  result <- tryCatch(
-    jsonlite::fromJSON(txt, simplifyDataFrame = FALSE),
+  parse <- function(txt) {
+    .mark_singletons(jsonlite::fromJSON(txt, simplifyDataFrame = FALSE),
+                     jsonlite::fromJSON(txt, simplifyVector = FALSE))
+  }
+
+  if (is.character(txt)) Encoding(txt) <- 'UTF-8'
+  tryCatch(
+    parse(txt),
     error = function(e) {
       if (grepl("lexical error", conditionMessage(e))) {
         txt |>
           gsub(pattern = ":\\s*-Inf", replacement = ': "-Infinity"', x = _) |>
           gsub(pattern = ":\\s*Inf",  replacement = ': "Infinity"',  x = _) |>
           gsub(pattern = ":\\s*NaN",  replacement = ': "NaN"',       x = _) |>
-          jsonlite::fromJSON(simplifyDataFrame = FALSE)
+          parse()
       } else {
         stop(e) # nocov
       }
     }
   )
-  result
+}
+
+# Mark the JSON arrays with a single element in `simplified`, a parsed JSON
+# document, with I(). `raw` is the same document parsed without simplification,
+# in which every JSON array is an unnamed list.
+.mark_singletons <- function(simplified, raw) {
+  if (!is.list(raw)) return(simplified)
+  if (is.null(names(raw)) && length(raw) == 1L && !is.list(raw[[1L]]) && !is.list(simplified))
+    return(I(simplified))
+  if (is.list(simplified) && length(simplified) == length(raw))
+    for (i in seq_along(simplified))
+      if (!is.null(simplified[[i]]))
+        simplified[[i]] <- .mark_singletons(simplified[[i]], raw[[i]])
+  simplified
 }
 
 .size_string <- function(size_in_bytes) {
@@ -265,20 +287,30 @@ auto_chunk <- function(dims, max_chunk = Zarr.options$chunk_length) {
 
 #' Register a Zarr domain for this session
 #' @param domain An instance of a class descending from `zarr_domain`.
+#' @param conventions Optional, a `list` with instances of classes descending
+#'   from `zarr_convention` that the domain implements. These are registered
+#'   with the domain name as owner, see [zarr_register_conventions()].
 #' @return Nothing.
 #' @export
-zarr_register_domain <- function(domain) {
-  if (inherits(domain, "zarr_domain"))
+zarr_register_domain <- function(domain, conventions = NULL) {
+  if (inherits(domain, "zarr_domain")) {
     Zarr.domains[[domain$name]] <- domain
+    if (!is.null(conventions))
+      zarr_register_conventions(domain$name, conventions)
+  }
 }
 
 #' Unregister a Zarr domain from this session
+#' @description The domain is removed from the session, together with any
+#'   conventions registered with the domain name as owner.
 #' @param domain The name of the `zarr_domain` to unregister.
 #' @return Nothing.
 #' @export
 zarr_unregister_domain <- function(domain) {
-  if (is.character(domain))
+  if (is.character(domain)) {
     rm(list = domain, envir = Zarr.domains, inherits = FALSE)
+    zarr_unregister_conventions(domain)
+  }
 }
 
 #' List the Zarr domains registered in this session
@@ -288,11 +320,96 @@ zarr_domains <- function() {
   as.list(Zarr.domains)
 }
 
-#' List the Zarr conventions supported by this release
-#' @return A `data.frame` with descriptions of supported conventions.
+# The identity of a convention: its UUID, or its schema URL if it has no UUID.
+.convention_key <- function(cv) {
+  if (nzchar(cv$uuid)) cv$uuid else cv$schema
+}
+
+#' Register Zarr conventions for this session
+#'
+#' @description Packages that implement Zarr conventions register them with
+#'   this function, typically in their `.onLoad()` function, so that all
+#'   conventions available in the session are listed by [zarr_conventions()].
+#'   Domain packages can register their conventions together with the domain
+#'   using the `conventions` argument of [zarr_register_domain()].
+#' @details A convention is identified by its UUID, or by its schema URL if it
+#'   has no UUID. A convention can only be registered by one owner. When an
+#'   owner registers a convention that was already registered by another
+#'   owner, a warning is given and the existing registration is kept. A
+#'   convention that was already registered by the same owner is silently
+#'   skipped.
+#'
+#'   An error is thrown when `owner` is not a single non-empty character
+#'   string, or when `conventions` is not a `list` with instances of classes
+#'   descending from `zarr_convention`.
+#' @param owner Character string identifying the registering party, usually
+#'   the package name, or the domain name when registering through
+#'   [zarr_register_domain()].
+#' @param conventions A `list` with instances of classes descending from
+#'   `zarr_convention`.
+#' @return Nothing.
+#' @seealso [zarr_unregister_conventions()], [zarr_conventions()]
 #' @export
-zarr_conventions <- function() {
-  Zarr.options$conventions
+zarr_register_conventions <- function(owner, conventions) {
+  if (!is.character(owner) || length(owner) != 1L || !nzchar(owner))
+    stop("Argument `owner` must be a character string", call. = FALSE)
+  if (!is.list(conventions) || !all(vapply(conventions, inherits, logical(1L), "zarr_convention")))
+    stop("Argument `conventions` must be a list of `zarr_convention` instances", call. = FALSE)
+
+  reg <- Zarr.conventions$registry
+  keys <- vapply(reg, function(e) .convention_key(e$convention), character(1L))
+  for (cv in conventions) {
+    i <- match(.convention_key(cv), keys)
+    if (is.na(i)) {
+      reg <- append(reg, list(list(owner = owner, convention = cv)))
+      keys <- c(keys, .convention_key(cv))
+    } else if (reg[[i]]$owner != owner)
+      warning("Convention '", cv$name, "' is already registered by '", reg[[i]]$owner, "'", call. = FALSE)
+  }
+  Zarr.conventions$registry <- reg
+  invisible(NULL)
+}
+
+#' Unregister Zarr conventions from this session
+#'
+#' @description All conventions registered by `owner` are removed from the
+#'   session. Packages that register conventions should call this function in
+#'   their `.onUnload()` function. Conventions registered through
+#'   [zarr_register_domain()] are removed by [zarr_unregister_domain()].
+#' @param owner Character string with the owner that registered the
+#'   conventions.
+#' @return Nothing.
+#' @export
+zarr_unregister_conventions <- function(owner) {
+  if (is.character(owner) && length(owner) == 1L)
+    Zarr.conventions$registry <- Filter(function(e) e$owner != owner, Zarr.conventions$registry)
+  invisible(NULL)
+}
+
+#' List the Zarr conventions registered in this session
+#'
+#' @description This function lists the conventions registered in the
+#'   session, by this package and by any other packages that have registered
+#'   conventions with [zarr_register_conventions()] or
+#'   [zarr_register_domain()].
+#' @param details Logical flag to include the "spec", "description" and
+#'   "owner" columns. Default is `FALSE`.
+#' @return A `data.frame` with columns "name", "schema" and "uuid", and the
+#'   "spec", "description" and "owner" columns if `details = TRUE`, with one
+#'   row for each registered convention.
+#' @export
+#' @examples
+#' zarr_conventions()
+zarr_conventions <- function(details = FALSE) {
+  reg <- Zarr.conventions$registry
+  fld <- function(f) vapply(reg, function(e) e$convention[[f]], character(1L))
+  out <- data.frame(name = fld("name"), schema = fld("schema"), uuid = fld("uuid"))
+  if (isTRUE(details)) {
+    out$spec <- fld("spec")
+    out$description <- fld("description")
+    out$owner <- vapply(reg, function(e) e$owner, character(1L))
+  }
+  out
 }
 
 #' Build a Zarr node

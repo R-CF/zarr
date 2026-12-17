@@ -1,5 +1,21 @@
 # zarr (development version)
 
+## API
+
+- New functions `zarr_register_conventions()` and `zarr_unregister_conventions()` to register and unregister Zarr conventions implemented in other packages, so that `zarr_conventions()` lists all conventions available in the session.
+- `zarr_register_domain()` has a new optional argument `conventions` to register the conventions of a domain together with the domain. `zarr_unregister_domain()` also removes these conventions.
+- `zarr_conventions()` has a new argument `details` to add the "spec", "description" and "owner" columns. Without it, the columns are unchanged.
+
+## Code
+
+- Local stores write `NULL` values in metadata as JSON `null`, not as an empty object `{}`, as S3 stores already did.
+- A JSON array with a single element in a metadata document is read as a vector marked with `I()`, e.g. `I("x")`, so that it is written as an array again; before, it was read as a single value and written back as one. Code that checks such values with `is.vector()` must allow for the `AsIs` class, or remove it.
+- Metadata documents are read as UTF-8 in any locale. Before, non-ASCII text could be garbled when read in a non-UTF-8 locale, and written back that way.
+- `delete_attribute()` deletes an element of an array attribute that is held in a vector, e.g. `"keywords/2"`; before, nothing happened. An array with a single remaining element is marked with `I()` so that it is written as an array.
+- `append_array_attribute()` appends to an array attribute that is held in a vector, which becomes a list; before, this was an error.
+- A node that its group does not know, e.g. in an HTTP store, which cannot list its contents, is opened from its metadata in the store by `get_node()`, `walk_path()` and `[[`; before, this was an error.
+- HTTP stores of Zarr v3 hierarchies read the metadata of a node from its own `zarr.json`; before, the metadata of the root node was returned for every node.
+
 # zarr 1.0.2
 
 Maintenance release.

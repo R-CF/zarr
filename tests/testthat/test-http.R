@@ -49,6 +49,24 @@ test_that("HTTP store reads a v3 single-array store", {
   expect_equal(z$root[3:4, 5:6], x[3:4, 5:6])
 })
 
+test_that("HTTP store reads the nodes of a v3 hierarchy by their path", {
+  fn <- tempfile(fileext = ".zarr")
+  z <- create_zarr(fn)
+  g <- z$add_group("/", "grp")
+  g$set_attribute("title", "sub-group")
+  g$save()
+  g$add_array("temp", define_array("int32", c(2L, 3L)))$write(matrix(1:6, 2L))
+  srv <- serve_dir(fn)
+
+  h <- open_zarr(srv$url())
+  expect_equal(h[["/grp"]]$attributes$title, "sub-group")
+  expect_equal(h[["/grp/temp"]]$read(), matrix(1:6, 2L))
+  expect_equal(h$store$get_metadata("grp/")$node_type, "group")
+  expect_identical(h$store$get_metadata("/"), h$store$get_metadata(""))
+  expect_null(h$store$get_metadata("nope/"))
+  expect_null(h$root$get_node("nope"))
+})
+
 test_that("HTTP store byte-range requests", {
   root <- tempfile()
   dir.create(root)

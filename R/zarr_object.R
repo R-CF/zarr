@@ -177,7 +177,7 @@ zarr_object <- R6::R6Class('zarr_object',
         } else {
           existing <- lst[[key]]
           child <- if (is.list(existing)) existing
-          else if (is.atomic(existing) && length(existing) > 1L) as.list(existing)
+          else if (private$is_json_array(existing)) as.list(existing)
           else list()
           lst[[key]] <- private$set_nested_attribute(child, path[-1L], value)
         }
@@ -188,6 +188,14 @@ zarr_object <- R6::R6Class('zarr_object',
     # Heuristic: a named list is a JSON object {}; unnamed is a JSON array []
     is_named_list = function(x) {
       is.list(x) && !is.null(names(x)) && any(nzchar(names(x)))
+    },
+
+    # Is `x` a JSON array: an unnamed list, or a vector that is not a single
+    # value? A vector with a single element is an array when it is marked
+    # with I(), as is done when reading metadata.
+    is_json_array = function(x) {
+      (is.list(x) && !private$is_named_list(x)) ||
+        (is.atomic(x) && is.null(dim(x)) && (length(x) != 1L || inherits(x, 'AsIs')))
     }
   ),
   public = list(
@@ -307,9 +315,9 @@ zarr_object <- R6::R6Class('zarr_object',
       current <- .get_nested(atts, path)
       if (is.null(current))
         new_val <- list(value)
-      else if (is.list(current) && !private$is_named_list(current)) {
+      else if (private$is_json_array(current)) {
         idx <- if (is.null(after)) length(current) else after
-        new_val <- unname(append(current, list(value), after = idx))
+        new_val <- unname(append(as.list(current), list(value), after = idx))
       } else
         stop("Attribute '", name, "' exists but is not an array; use set_attribute() to overwrite it", call. = FALSE)
 
@@ -330,6 +338,13 @@ zarr_object <- R6::R6Class('zarr_object',
     #'   multiple JSON arrays.
     #' @return A `list` with the updated attributes.
     delete_attribute = function(atts, name) {
+      # Can the deletion continue into `child`, with the rest of `path` after
+      # the current segment? A list can be descended into; a JSON array held in
+      # a vector only to delete one of its elements.
+      descend <- function(child, path) {
+        is.list(child) || (length(path) == 2L && private$is_json_array(child))
+      }
+
       .delete_nested <- function(lst, path) {
         key <- path[[1L]]
 
@@ -341,12 +356,17 @@ zarr_object <- R6::R6Class('zarr_object',
           if (idx < 1L || idx > length(lst))
             return(lst)  # out of range — silently ignore
           if (length(path) == 1L) {
-            # Delete the array element itself
-            lst[[idx]] <- NULL
+            # Delete the array element itself. An array held in a vector stays
+            # an array when a single element remains.
+            if (is.list(lst)) lst[[idx]] <- NULL
+            else {
+              lst <- lst[-idx]
+              if (length(lst) == 1L) lst <- I(lst)
+            }
           } else {
             # Recurse into the array element
             child <- lst[[idx]]
-            if (!is.list(child)) return(lst)
+            if (!descend(child, path)) return(lst)
             lst[[idx]] <- .delete_nested(child, path[-1L])
           }
         } else {
@@ -358,7 +378,7 @@ zarr_object <- R6::R6Class('zarr_object',
           } else {
             # Recurse into the named child
             child <- lst[[key]]
-            if (!is.list(child)) return(lst)
+            if (!descend(child, path)) return(lst)
             lst[[key]] <- .delete_nested(child, path[-1L])
           }
         }

@@ -155,6 +155,22 @@ test_that("zarr object accessors", {
   expect_s3_class(z$store, "zarr_memorystore")
 })
 
+for (st in names(stores)) {
+  test_that(paste(st, "store: root group metadata is read from the prefix it is saved to"), {
+    z <- if (st == "memory") create_zarr() else create_zarr(tempfile(fileext = ".zarr"))
+    z$root$set_attribute("a", 1L)
+    z$root$save()
+    expect_equal(z$store$get_metadata(z$root$prefix)$attributes$a, 1L)
+  })
+}
+
+test_that("memory store: the root prefix and '/' address the same metadata", {
+  z <- create_zarr()
+  z$root$set_attribute("a", 1L)
+  z$root$save()
+  expect_identical(z$store$get_metadata(""), z$store$get_metadata("/"))
+})
+
 # ==== Node paths ==============================================================
 
 test_that("relative_path() between nodes", {
@@ -186,6 +202,20 @@ test_that("walk_path() errors beyond the root or on a missing child", {
   z$add_group("/", "a")
   expect_error(z[["/a"]]$walk_path(c("..", "..")), "beyond the root node")
   expect_error(z[["/a"]]$walk_path("nope"), "non-existent child node")
+})
+
+test_that("walk_path() opens a child that its group does not know", {
+  z <- create_zarr()
+  g <- z$add_group("/", "a")
+  g$add_array("x", define_array("int32", 3))$write(1:3)
+  bare <- zarr_group$new("a", g$metadata, z$root, no_create_check = TRUE)
+  expect_length(bare$children, 0L)
+  x <- bare$get_node("x")
+  expect_s3_class(x, "zarr_array")
+  expect_equal(x$read(), 1:3)
+  expect_identical(bare$children$x, x)
+  expect_identical(z[["/a/x"]], x)
+  expect_error(bare$walk_path("nope"), "non-existent child node")
 })
 
 test_that("walk_path() errors on a child of an array", {

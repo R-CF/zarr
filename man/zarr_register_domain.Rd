@@ -4,10 +4,14 @@
 \alias{zarr_register_domain}
 \title{Register a Zarr domain for this session}
 \usage{
-zarr_register_domain(domain)
+zarr_register_domain(domain, conventions = NULL)
 }
 \arguments{
 \item{domain}{An instance of a class descending from \code{zarr_domain}.}
+
+\item{conventions}{Optional, a \code{list} with instances of classes descending
+from \code{zarr_convention} that the domain implements. These are registered
+with the domain name as owner, see \code{\link[=zarr_register_conventions]{zarr_register_conventions()}}.}
 }
 \value{
 Nothing.
