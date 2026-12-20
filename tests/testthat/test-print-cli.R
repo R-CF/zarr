@@ -180,6 +180,35 @@ test_that("cli print() itemises arrays of objects and scalars", {
   expect_lt(indent_of(out, "Item 1"), indent_of(out, "step:"))
 })
 
+test_that("cli print() keeps a short string array on one line", {
+  a <- make_tree()[["/a"]]
+  a$set_attribute("names", c("x", "y"))
+  out <- cli_out(print(a))
+  expect_true(any(grepl("names: [x, y]", out, fixed = TRUE)))
+  expect_false(any(grepl("Item", out, fixed = TRUE)))
+})
+
+test_that("cli print() itemises a string array that is too wide", {
+  a <- make_tree()[["/a"]]
+  hist <- c("2026-12-20T11:41:07Z cf2zarr 0.1.0: Converted netCDF file \"tasmax.nc\" to Zarr",
+            "Wed Oct 02 10:14:23 2024: ncks -d time,0,29 tasmax_NAM-44_day.nc tasmax.nc")
+  a$set_attribute("history", hist)
+  out <- cli_out(print(a))
+  expect_true(any(grepl("Item 1", out, fixed = TRUE)))
+  expect_true(any(grepl("Item 2", out, fixed = TRUE)))
+  expect_true(any(grepl("ncks -d time", out, fixed = TRUE)))
+  expect_false(any(grepl("[2026", out, fixed = TRUE)))
+})
+
+test_that("cli print() itemises a list of strings that is too wide", {
+  a <- make_tree()[["/a"]]
+  hist <- c("2026-12-20T11:41:07Z cf2zarr 0.1.0: Converted netCDF file \"tasmax.nc\" to Zarr",
+            "Wed Oct 02 10:14:23 2024: ncks -d time,0,29 tasmax_NAM-44_day.nc tasmax.nc")
+  a$set_attribute("history", as.list(hist))
+  out <- cli_out(print(a))
+  expect_true(any(grepl("Item 2", out, fixed = TRUE)))
+})
+
 test_that("cli print_attributes() flags unsaved edits", {
   a <- make_tree()[["/a"]]
   a$set_attribute("units", "K")

@@ -42,9 +42,19 @@ zarr_object <- R6::R6Class('zarr_object',
       # Intentionally empty method
     },
 
+    # TRUE if attribute `val`, named `nm`, is an array that contains objects or
+    # that would not fit on a single line of `width` characters when printed
+    # flat. Such arrays are printed one item per line.
+    itemise = function(nm, val, width) {
+      if (is.list(val) && any(vapply(val, is.list, logical(1L)))) return(TRUE)
+      length(val) > 1L &&
+        nchar(nm) + sum(nchar(as.character(unlist(val)))) + 2L * length(val) + 4L > width
+    },
+
     # Print one level of attributes to the console. Calls itself recursively to
     # print nested attributes. At every level at most `n` entries are printed,
-    # an entry being a member of an object or an item of an array of objects,
+    # an entry being a member of an object or an item of an array that is
+    # itemised,
     # followed by a count of the entries at that level that were not printed.
     print_attribute_levels = function(atts, indent = 0L, n = Inf) {
       nms <- names(atts)
@@ -62,8 +72,8 @@ zarr_object <- R6::R6Class('zarr_object',
             sub <- cli::cli_ul()
             private$print_attribute_levels(val, indent + 1L, n)
             cli::cli_end(sub)
-          } else if (is.list(val) && any(vapply(val, is.list, logical(1L)))) {
-            # Unnamed list containing lists: JSON array of objects, recurse each element
+          } else if (private$itemise(nm, val, cli::console_width())) {
+            # JSON array of objects or a long array: recurse into each element
             cli::cli_li('{.label {nm}:}')
             sub_arr <- cli::cli_ul()
             more_items <- length(val) - n
@@ -102,8 +112,8 @@ zarr_object <- R6::R6Class('zarr_object',
             # Named list: JSON object, recurse
             cat(pad, att, ":\n", sep = "")
             private$print_attribute_levels(val, indent + 1L, n)
-          } else if (is.list(val) && any(vapply(val, is.list, logical(1L)))) {
-            # Unnamed list containing lists: JSON array of objects, recurse each element
+          } else if (private$itemise(nm, val, getOption("width", 80L))) {
+            # JSON array of objects or a long array: recurse into each element
             cat(pad, att, ":\n", sep = "")
             more_items <- length(val) - n
             for (i in seq_len(min(n, length(val)))) {

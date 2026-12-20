@@ -169,6 +169,28 @@ test_that("print() shows nested, list and vector attributes", {
   expect_true(any(grepl("^    plain note$", out)))
 })
 
+test_that("print() itemises a string array that is too wide", {
+  a <- make_tree()[["/a"]]
+  hist <- c("2026-12-20T11:41:07Z cf2zarr 0.1.0: Converted netCDF file \"tasmax.nc\" to Zarr",
+            "Wed Oct 02 10:14:23 2024: ncks -d time,0,29 tasmax_NAM-44_day.nc tasmax.nc")
+  a$set_attribute("history", hist)
+  out <- capture.output(print(a))
+  expect_true(any(grepl("^history *:$", out)))
+  expect_true(any(grepl("^  \\[1\\]$", out)))
+  expect_true(any(grepl("^    Wed Oct 02", out)))
+})
+
+test_that("print() itemises a long list of strings, keeps a short one inline", {
+  a <- make_tree()[["/a"]]
+  hist <- c("2026-12-20T11:41:07Z cf2zarr 0.1.0: Converted netCDF file \"tasmax.nc\" to Zarr",
+            "Wed Oct 02 10:14:23 2024: ncks -d time,0,29 tasmax_NAM-44_day.nc tasmax.nc")
+  a$set_attribute("history", as.list(hist))
+  a$set_attribute("names", list("x", "y"))
+  out <- capture.output(print(a))
+  expect_true(any(grepl("^  \\[2\\]$", out)))
+  expect_true(any(grepl("^names *: \\[x, y\\]$", out)))
+})
+
 test_that("print_attributes() flags unsaved edits", {
   a <- make_tree()[["/a"]]
   a$set_attribute("units", "K")
