@@ -14,7 +14,7 @@
 \item{x}{A \code{zarr_array} object of which to extract or replace the data.}
 
 \item{i, j, ...}{Indices specifying elements to extract or replace. Indices are
-numeric, empty (missing) or \code{NULL}. Numeric values are coerced to integer.
+numeric, empty (missing) or \code{NULL}. Fractional values are truncated.
 The number of indices has to agree with the dimensionality of the array.}
 
 \item{drop}{If \code{TRUE} (the default), degenerate dimensions are dropped, if

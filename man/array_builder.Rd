@@ -70,7 +70,8 @@ value.}
 The \code{fill_value} has to agree with the \code{data_type} of the array.}
 
     \item{\code{shape}}{The shape of the Zarr array, an integer vector of lengths
-along the dimensions of the array. Setting the shape will reset the
+along the dimensions of the array, or a double vector if any length
+exceeds \code{.Machine$integer.max}. Setting the shape will reset the
 chunking settings to their default values.}
 
     \item{\code{chunk_shape}}{The shape of each individual chunk in which to store

@@ -8,6 +8,7 @@
 
 ## Code
 
+- Arrays with a dimension longer than `.Machine$integer.max` can be opened, read, written and resized (#20). The `shape` of such an array is a double vector; the `shape` of any other array is an integer vector, as before. Accessing the last chunk of a dimension just below this limit no longer fails with an integer overflow.
 - When printing attributes, an array that does not fit on one line of the console, such as a `history` attribute with entries of plain text, is printed with one item per line, like an array of objects. Short arrays are still printed on one line.
 - Local stores write `NULL` values in metadata as JSON `null`, not as an empty object `{}`, as S3 stores already did.
 - A JSON array with a single element in a metadata document is read as a vector marked with `I()`, e.g. `I("x")`, so that it is written as an array again; before, it was read as a single value and written back as one. Code that checks such values with `is.vector()` must allow for the `AsIs` class, or remove it.

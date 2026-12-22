@@ -18,7 +18,8 @@ an object.
     \item{\code{data_type}}{(read-only) Retrieve the data type of the array.}
 
     \item{\code{shape}}{(read-only) Retrieve the shape of the array, an integer
-vector.}
+vector, or a double vector if any extent exceeds
+\code{.Machine$integer.max}.}
 
     \item{\code{chunking}}{(read-only) The chunking engine for this array.}
 
@@ -175,6 +176,12 @@ element is a range of indices along the dimension to read. If missing
 or \code{NULL}, the entire array will be read.}
     }
     \if{html}{\out{</div>}}
+  }
+  \subsection{Details}{
+    An error is thrown when more than \code{.Machine$integer.max} elements
+are selected along any dimension of an array with two or more
+dimensions, as R cannot represent the result. Arrays with a single
+dimension do not have this restriction.
   }
   \subsection{Returns}{
     A vector, matrix or array of data.

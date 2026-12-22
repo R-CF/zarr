@@ -55,7 +55,7 @@ chunk_grid_regular <- R6::R6Class('chunk_grid_regular',
           chunk_shape <- optimal_chunking(array_shape)
         if (is.integer(chunk_shape) && all(chunk_shape > 0L) && length(array_shape) == length(chunk_shape)) {
           private$.chunk_shape <- chunk_shape
-          private$.grid <- (array_shape - 1L) %/% chunk_shape + 1L
+          private$.grid <- .as_extent((array_shape - 1) %/% chunk_shape + 1)
         } else
           stop('Chunk shape is not valid for `array_shape`', call. = FALSE) # nocov
       }
@@ -111,12 +111,12 @@ chunk_grid_regular <- R6::R6Class('chunk_grid_regular',
     #' @return Self, invisibly.
     resize = function(low, high) {
       chunk_shape <- private$.chunk_shape
-      shift <- as.integer(ifelse(low >= 0L, ceiling(low / chunk_shape), -floor(-low / chunk_shape)))
-      new_shape <- as.integer(private$.array_shape + shift * chunk_shape + high)
+      shift <- ifelse(low >= 0L, ceiling(low / chunk_shape), -floor(-low / chunk_shape))
+      new_shape <- .as_extent(private$.array_shape + shift * chunk_shape + high)
       if (any(new_shape < 1L))
         stop('Resizing would produce a non-positive extent along one or more dimensions', call. = FALSE)
 
-      new_grid  <- (new_shape - 1L) %/% chunk_shape + 1L
+      new_grid  <- .as_extent((new_shape - 1) %/% chunk_shape + 1)
       clip_dims <- which(high < 0L & (new_shape %% chunk_shape) != 0L)
       if (length(clip_dims) && !private$.clip_supported)
         stop('Shrinking this array to a shape that is not aligned to the ',
@@ -179,10 +179,9 @@ chunk_grid_regular <- R6::R6Class('chunk_grid_regular',
         chunk_key <- if (private$.scalar)
           paste0(private$.array_prefix, private$.cke$scalar)
         else
-          paste0(private$.array_prefix, private$.cke$pre,
-                 paste(cidx, collapse = private$.cke$sep))
+          private$build_chunk_prefix(cidx)
 
-        chunk_origin  <- cidx * chunk_shape + 1L
+        chunk_origin  <- as.numeric(cidx) * chunk_shape + 1 # double: may exceed integer range
         overlap_start <- pmax(start, chunk_origin)
         overlap_end   <- pmin(stop,  chunk_origin + chunk_shape - 1L)
         overlap_count <- overlap_end - overlap_start + 1L
@@ -303,10 +302,10 @@ chunk_grid_regular <- R6::R6Class('chunk_grid_regular',
       for (i in seq_len(nrow(grid_idx))) {
         cidx <- grid_idx[i, ]
         chunk_key <- if (private$.scalar) paste0(private$.array_prefix, private$.cke$scalar)
-                     else paste0(private$.array_prefix, private$.cke$pre, paste(cidx, collapse = private$.cke$sep))
+                     else private$build_chunk_prefix(cidx)
 
         # Compute slice within the chunk
-        chunk_origin  <- cidx * chunk_shape + 1L
+        chunk_origin  <- as.numeric(cidx) * chunk_shape + 1 # double: may exceed integer range
         overlap_start <- pmax(start, chunk_origin)
         overlap_end   <- pmin(stop, chunk_origin + chunk_shape - 1L)
         overlap_count <- overlap_end - overlap_start + 1L

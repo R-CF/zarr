@@ -64,13 +64,14 @@ chunking <- R6::R6Class('chunking',
       ok <- !endsWith(rel, sep) &
             vapply(parts, function(p) length(p) == nd && all(grepl('^[0-9]+$', p)), logical(1L))
       list(keys = keys[ok],
-           cidx = matrix(as.integer(unlist(parts[ok])), ncol = nd, byrow = TRUE))
+           cidx = matrix(as.numeric(unlist(parts[ok])), ncol = nd, byrow = TRUE))
     },
 
     # Build a store key (full-length cidx) or a directory prefix (shorter
     # cidx, for hierarchical stores) for the given grid indices.
     build_chunk_prefix = function(cidx) {
-      paste0(private$.array_prefix, private$.cke$pre, paste(cidx, collapse = private$.cke$sep))
+      paste0(private$.array_prefix, private$.cke$pre,
+             paste(.format_extent(cidx), collapse = private$.cke$sep))
     },
 
     # Record or refresh a chunk's position in the LRU order. Call on every
@@ -180,10 +181,10 @@ chunking <- R6::R6Class('chunking',
         private$.array_shape <- NULL
         private$.grid <- integer(0)
         private$.scalar <- TRUE
-      } else if (is.integer(array_shape) && all(array_shape > 0L))
+      } else if (is.numeric(array_shape) && all(array_shape > 0L))
         private$.array_shape <- array_shape
       else
-        stop('Array shape must be defined using integer vector of positive values', call. = FALSE) # nocov
+        stop('Array shape must be defined using a vector of positive whole numbers', call. = FALSE) # nocov
 
       private$.chunk_map <- new.env(parent = emptyenv())
       private$.chunk_touch <- new.env(parent = emptyenv())

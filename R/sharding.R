@@ -115,9 +115,8 @@ chunk_grid_sharded <- R6::R6Class('chunk_grid_sharded',
       n_shards <- nrow(shard_grid)
       shard_info <- lapply(seq_len(n_shards), function(i) {
         cidx          <- shard_grid[i, ]
-        shard_key     <- paste0(private$.array_prefix, private$.cke$pre,
-                                paste(cidx, collapse = private$.cke$sep))
-        shard_origin  <- cidx * shard_shape + 1L
+        shard_key     <- private$build_chunk_prefix(cidx)
+        shard_origin  <- as.numeric(cidx) * shard_shape + 1 # double: may exceed integer range
         overlap_start <- pmax(start, shard_origin)
         overlap_end   <- pmin(stop,  shard_origin + shard_shape - 1L)
         list(

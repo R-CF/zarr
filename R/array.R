@@ -89,7 +89,7 @@ zarr_array <- R6::R6Class('zarr_array',
     #'   `max_attributes` and `root`.
     print = function(...) {
       meta <- private$.metadata
-      shp <- meta$shape
+      shp <- .format_extent(meta$shape)
       dim_names <- meta$dimension_names %||% meta$attributes$`_ARRAY_DIMENSIONS`
 
       if (is.list(Zarr.options$zarr_theme)) {
@@ -139,7 +139,7 @@ zarr_array <- R6::R6Class('zarr_array',
       nm <- private$.name
       if (!nzchar(nm))
         nm <- '(root array)'
-      shp <- private$.metadata$shape
+      shp <- .format_extent(private$.metadata$shape)
       shp <- if (length(shp)) {
         dim_names <- private$.metadata$dimension_names %||% private$.metadata$attributes$`_ARRAY_DIMENSIONS`
         if (is.null(dim_names)) paste(shp, collapse = ', ')
@@ -179,6 +179,10 @@ zarr_array <- R6::R6Class('zarr_array',
     #' @param selection A list as long as the array has dimensions where each
     #'   element is a range of indices along the dimension to read. If missing
     #'   or `NULL`, the entire array will be read.
+    #' @details An error is thrown when more than `.Machine$integer.max` elements
+    #'   are selected along any dimension of an array with two or more
+    #'   dimensions, as R cannot represent the result. Arrays with a single
+    #'   dimension do not have this restriction.
     #' @return A vector, matrix or array of data.
     read = function(selection) {
       array_shape <- private$.metadata$shape
@@ -189,6 +193,9 @@ zarr_array <- R6::R6Class('zarr_array',
         stop  <- sapply(selection, max)
         if (any(start < 1L | start > array_shape | stop > array_shape))
           stop('Array selection indices are out of bounds', call. = FALSE) # nocov
+        if (length(start) > 1L && any(stop - start >= .Machine$integer.max))
+          stop('Cannot read more than ', .Machine$integer.max, ' elements along a ',
+               'dimension of a matrix or array; select a smaller range', call. = FALSE)
         data <- private$.chunking$read(start, stop)
 
         fill <- private$.data_type$fill_value
@@ -408,7 +415,7 @@ zarr_array <- R6::R6Class('zarr_array',
         new_shape <- as.integer(length)
         new_chunk <- as.integer(length)
       } else {
-        new_shape <- append(as.integer(old_shape), as.integer(length), after = dimension - 1L)
+        new_shape <- append(old_shape, as.integer(length), after = dimension - 1L)
         new_chunk <- append(as.integer(old_chunk), as.integer(length), after = dimension - 1L)
       }
 
@@ -461,7 +468,8 @@ zarr_array <- R6::R6Class('zarr_array',
     },
 
     #' @field shape (read-only) Retrieve the shape of the array, an integer
-    #'   vector.
+    #'   vector, or a double vector if any extent exceeds
+    #'   `.Machine$integer.max`.
     shape = function(value) {
       if (missing(value))
         private$.metadata$shape
@@ -511,7 +519,7 @@ zarr_array <- R6::R6Class('zarr_array',
 #' str(tas)
 str.zarr_array <- function(object, ...) {
   cat('Zarr array: [', object$data_type$data_type, '] shape [',
-      paste(object$shape, collapse = ', '), '] chunk [',
+      paste(.format_extent(object$shape), collapse = ', '), '] chunk [',
       paste(object$chunking$chunk_shape, collapse = ', '), ']', sep = '')
 }
 
@@ -523,7 +531,7 @@ str.zarr_array <- function(object, ...) {
 #'
 #' @param x A `zarr_array` object of which to extract or replace the data.
 #' @param i,j,... Indices specifying elements to extract or replace. Indices are
-#'   numeric, empty (missing) or `NULL`. Numeric values are coerced to integer.
+#'   numeric, empty (missing) or `NULL`. Fractional values are truncated.
 #'   The number of indices has to agree with the dimensionality of the array.
 #' @param drop If `TRUE` (the default), degenerate dimensions are dropped, if
 #'   `FALSE` they are retained in the result.
@@ -561,8 +569,8 @@ str.zarr_array <- function(object, ...) {
 #'
 `[<-.zarr_array` <- function(x, ..., value) {
   selection <- .index_selection(x, match.call(expand.dots = FALSE)$..., parent.frame())
-  sdim <- vapply(selection, function(s) s[2L] - s[1L] + 1L, integer(1L))
-  if (is.null(dim(value)) && length(value) == prod(sdim))
+  sdim <- vapply(selection, function(s) s[2L] - s[1L] + 1, numeric(1L))
+  if (length(sdim) > 1L && is.null(dim(value)) && length(value) == prod(sdim))
     dim(value) <- sdim
   x$write(value, selection)
   invisible(x)
@@ -580,7 +588,7 @@ str.zarr_array <- function(object, ...) {
     if (is.null(sel)) return(c(1L, x$shape[d]))
     if (is.logical(sel)) sel <- which(sel)
     else if (any(sel < 0L)) sel <- setdiff(seq_len(x$shape[d]), abs(sel))
-    sel <- as.integer(sel)
+    sel <- .as_extent(sel)
     r <- range(sel)
     if (length(sel) != r[2L] - r[1L] + 1L || anyDuplicated(sel))
       stop('Indices must be consecutive', call. = FALSE)

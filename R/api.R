@@ -145,7 +145,7 @@ as_zarr <- function(x, name = '', location = NULL) {
 define_array <- function(data_type, shape) {
   ab <- array_builder$new()
   ab$data_type <- data_type
-  ab$shape <- as.integer(shape)
+  ab$shape <- shape
   if (prod(shape) >= Zarr.options$min_compress)
     ab$add_codec('blosc', list(clevel = 6L))
   ab

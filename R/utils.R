@@ -473,6 +473,15 @@ zarr_conventions <- function(details = FALSE) {
   if (identical(perm, seq_len(n))) NULL else perm
 }
 
+# Array extents and indices: integer when all values fit, double otherwise, like
+# base::length(). Doubles hold whole numbers exactly up to 2^53.
+.as_extent <- function(x) {
+  if (any(x > .Machine$integer.max, na.rm = TRUE)) trunc(as.numeric(x)) else as.integer(x)
+}
+
+# Extents and indices as character, never in scientific notation.
+.format_extent <- function(x) sprintf('%.0f', as.numeric(x))
+
 # aperm() keeps the bits but drops the class of integer64 data
 .aperm <- function(x, perm) {
   out <- aperm(x, perm)

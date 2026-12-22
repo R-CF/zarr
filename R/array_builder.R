@@ -394,7 +394,8 @@ array_builder <- R6::R6Class('array_builder',
     },
 
     #' @field shape The shape of the Zarr array, an integer vector of lengths
-    #' along the dimensions of the array. Setting the shape will reset the
+    #' along the dimensions of the array, or a double vector if any length
+    #' exceeds `.Machine$integer.max`. Setting the shape will reset the
     #' chunking settings to their default values.
     shape = function(value) {
       if (missing(value))
@@ -403,7 +404,7 @@ array_builder <- R6::R6Class('array_builder',
         if (!length(value)) { # Scalar value
           private$.shape <- NA_integer_
           private$.chunk_shape <- chunk_grid_regular$new(NA_integer_)
-        } else if (is.numeric(value) && all((value <- as.integer(value)) > 0L)) {
+        } else if (is.numeric(value) && all((value <- .as_extent(value)) > 0L)) {
           private$.shape <- value
           private$.chunk_shape <- chunk_grid_regular$new(value) # Automatic chunk shape
         } else
